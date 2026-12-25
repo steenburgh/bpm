@@ -458,6 +458,7 @@ body[data-mode="idle"] .hw-rst::before,
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   gap: 5px;
+  min-height: 40px;
   perspective: 340px;
 }
 

@@ -154,6 +154,21 @@ const googleFontsRe = /fonts\.(googleapis|gstatic)\.com/i;
 check('index.html has no Google Fonts refs', !googleFontsRe.test(html));
 check('style.css has no Google Fonts refs', !googleFontsRe.test(css));
 
+// 404.html prevents Cloudflare Pages SPA-fallback soft 404s
+check('public/404.html exists', existsPublic('404.html'));
+
+// Cloudflare Pages _headers noindex rules use named placeholders (not broken *.pages.dev)
+const headers = readPublic('_headers');
+check('_headers avoids broken https://*.pages.dev/* wildcard', !headers.includes('https://*.pages.dev/*'));
+check(
+  '_headers sets X-Robots-Tag: noindex on :project.pages.dev',
+  /https:\/\/:project\.pages\.dev\/\*\s+X-Robots-Tag:\s*noindex/i.test(headers)
+);
+check(
+  '_headers sets X-Robots-Tag: noindex on :version.:project.pages.dev',
+  /https:\/\/:version\.:project\.pages\.dev\/\*\s+X-Robots-Tag:\s*noindex/i.test(headers)
+);
+
 if (failures.length > 0) {
   console.error(`SEO check failed (${failures.length}/${checks}):`);
   for (const f of failures) {
