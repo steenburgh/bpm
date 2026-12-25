@@ -414,6 +414,12 @@ body[data-mode="idle"] .hw-rst::before,
   text-align: center;
 }
 
+@media (any-hover: none) and (pointer: coarse) {
+  body:not(.has-keyboard) .hint {
+    display: none;
+  }
+}
+
 @media (max-width: 380px) {
   .display-row {
     grid-template-columns: 1fr 100px;

@@ -8,6 +8,8 @@
   const MIN_TAP_GAP_MS = 30;
   const PULSE_MS = 120;
   const RST_PRESS_MS = 115;
+  const HAPTIC_MS = 1;
+  const HW_KEY_RE = /^(Key|Digit|Space|Escape|Enter|Tab|Backspace|Arrow|Shift|Control|Alt|Meta|Numpad)/;
 
   const statusLbl = document.getElementById('status-lbl');
   const stripHintEl = document.getElementById('strip-hint');
@@ -54,6 +56,7 @@
   let rafId = null;
   let pulseTimer = null;
   let rstTimer = null;
+  let tapHapticPending = false;
 
   function pad2(n) {
     return String(n).padStart(2, '0');
@@ -102,6 +105,17 @@
     const meanDev = intervals.reduce((s, iv) => s + Math.abs(iv - avg) / avg, 0) / intervals.length;
     const pct = Math.round(Math.max(0, Math.min(100, (1 - meanDev * 2.5) * 100)));
     return { pct, errBpm: bpm * meanDev, hasSpread: true };
+  }
+
+  function triggerHaptic(pattern) {
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+      return false;
+    }
+    try {
+      return Boolean(navigator.vibrate(pattern));
+    } catch {
+      return false;
+    }
   }
 
   function triggerPulse() {
@@ -234,7 +248,7 @@
 
   function recordTap(now = performance.now()) {
     if (taps.length > 0 && now - taps[taps.length - 1] < MIN_TAP_GAP_MS) {
-      return;
+      return false;
     }
 
     document.body.classList.remove('is-rst-press');
@@ -255,18 +269,19 @@
     const req = getRequiredTaps();
     if (totalTaps < req) {
       renderArmed(totalTaps, req);
-      return;
+      return true;
     }
 
     beatIdx = (totalTaps - 1) % cycleLen;
     activeIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-    if (!(activeIntervalMs > 0)) return;
+    if (!(activeIntervalMs > 0)) return true;
     anchorPerf = now;
     lastWrapCount = 0;
     const bpm = 60000 / activeIntervalMs;
     renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
     renderSelector();
     startTick();
+    return true;
   }
 
   function updateCycleLength(nextLen) {
@@ -310,24 +325,47 @@
 
   tapBtn.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    recordTap();
+    if (!recordTap()) return;
+    if (e.pointerType !== 'mouse') {
+      tapHapticPending = !triggerHaptic(HAPTIC_MS);
+    }
+  });
+
+  tapBtn.addEventListener('pointercancel', () => {
+    tapHapticPending = false;
   });
 
   tapBtn.addEventListener('click', (e) => {
-    if (e.detail === 0) recordTap();
+    if (e.detail === 0) {
+      recordTap();
+      return;
+    }
+    if (tapHapticPending) {
+      tapHapticPending = false;
+      triggerHaptic(HAPTIC_MS);
+    }
   });
 
-  resetBtn.addEventListener('click', () => {
+  resetBtn.addEventListener('click', (e) => {
     resetAll(false);
+    if (e.pointerType !== 'mouse' && e.detail !== 0) {
+      triggerHaptic(HAPTIC_MS);
+    }
   });
 
   beatKeysEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-n]');
     if (!btn) return;
     updateCycleLength(Number(btn.dataset.n));
+    if (e.pointerType !== 'mouse' && e.detail !== 0) {
+      triggerHaptic(HAPTIC_MS);
+    }
   });
 
   window.addEventListener('keydown', (e) => {
+    if (!e.isComposing && HW_KEY_RE.test(e.code)) {
+      document.body.classList.add('has-keyboard');
+    }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.code === 'Space') {
       e.preventDefault();

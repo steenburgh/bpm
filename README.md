@@ -12,6 +12,10 @@ A minimal, zero-dependency tap-tempo BPM calculator for [bpm.duncansteenburgh.co
 - **Auto-restart on pause:** Resumes a fresh measurement automatically after a 2.5s pause between taps.
 - **Keyboard shortcuts:** `Space` to tap, `Esc` to reset, `1–8` to set beat cycle length.
 
+## Known Issues
+
+- **iOS haptics:** Safari (and all iOS browsers) does not support the Web Vibration API (`navigator.vibrate()`), so button taps do not trigger haptic feedback on iOS.
+
 ## Local Preview
 
 ```bash
