@@ -105,7 +105,6 @@
       const inRange = n <= cycleLen;
       const isLit = inRange && (fillCount > 0 ? n <= fillCount : (isLiveBeat && idx === beatIdx));
       btn.classList.toggle('is-selected', n === cycleLen);
-      btn.classList.toggle('is-in-range', inRange);
       btn.setAttribute('aria-pressed', String(n === cycleLen));
 
       const led = panelLeds[idx];
