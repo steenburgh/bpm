@@ -1,0 +1,1 @@
+- Consider updating the og-image if the UI changes significantly
