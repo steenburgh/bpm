@@ -29,3 +29,12 @@ This repo is configured for Cloudflare Pages (`pages_build_output_dir = "public"
 - **Build command:** *(leave empty)*
 - **Build output directory:** `public`
 - **Custom domain:** `bpm.duncansteenburgh.com`
+
+### Browser Cache Configuration
+
+Cloudflare zones default **Browser Cache TTL** to 4 hours (`14400s`), which overrides Cloudflare Pages' `max-age=0, must-revalidate` header on custom-domain `.css`/`.js` assets. A scoped zone Cache Rule keeps `bpm.duncansteenburgh.com` respecting Pages' origin `Cache-Control` + `ETag` headers so deploys update on a normal reload without changing the rest of the domain:
+
+```bash
+cf -z duncansteenburgh.com rulesets entrypoint replace http_request_cache_settings \
+  --body '{"rules":[{"action":"set_cache_settings","action_parameters":{"browser_ttl":{"mode":"respect_origin"}},"description":"Respect origin Cache-Control headers for BPM app","enabled":true,"expression":"(http.host eq \"bpm.duncansteenburgh.com\")"}]}'
+```
