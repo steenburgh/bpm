@@ -5,6 +5,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
+  <script>
+    (() => {
+      try {
+        const s = localStorage.getItem('bpm-theme');
+        const t = (s === 'light' || s === 'dark')
+          ? s
+          : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        if (s === 'light' || s === 'dark') document.documentElement.dataset.theme = s;
+        const m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = t === 'light' ? '#e8edf3' : '#0b0d10';
+      } catch {}
+    })();
+  </script>
   <title>Tap BPM — Free Online BPM Counter &amp; Tap Tempo</title>
   <meta name="description" content="Instant, ad-free online BPM counter and tap tempo calculator. Tap with spacebar, mouse, or touch for BPM, ms interval, timing accuracy, and 1–8 beat cycles.">
   <link rel="canonical" href="https://bpm.duncansteenburgh.com/">
@@ -55,6 +68,15 @@
   <script src="./app.js" defer></script>
 </head>
 <body data-mode="idle">
+  <button id="theme-btn" class="theme-toggle" type="button" aria-label="Switch to light theme" title="Toggle light / dark theme">
+    <svg class="theme-ico theme-ico--sun" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.75"/>
+      <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+    </svg>
+    <svg class="theme-ico theme-ico--moon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="miter" aria-hidden="true">
+      <path d="M13.2 9.8A5.4 5.4 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7Z"/>
+    </svg>
+  </button>
   <main class="stage">
     <h1 class="sr-only">Tap BPM — Online BPM Counter &amp; Tap Tempo Calculator</h1>
     <div class="chassis">

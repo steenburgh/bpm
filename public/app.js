@@ -8,12 +8,16 @@
   const MIN_TAP_GAP_MS = 30;
   const PULSE_MS = 120;
   const HAPTIC_MS = 1;
+  const THEME_KEY = 'bpm-theme';
   const HW_KEY_RE = /^(Key|Digit|Space|Escape|Enter|Tab|Backspace|Arrow|Shift|Control|Alt|Meta|Numpad)/;
 
   const statusLbl = document.getElementById('status-lbl');
   const stripHintEl = document.getElementById('strip-hint');
   const bufReadoutEl = document.getElementById('buf-readout');
   const bufCountEl = document.getElementById('buf-count');
+  const themeBtn = document.getElementById('theme-btn');
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  const lightQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
   const bpmHeroEl = document.getElementById('bpm-hero');
   const msPipEl = document.getElementById('ms-pip');
   const msStatEl = document.getElementById('ms-stat');
@@ -422,5 +426,44 @@
     }
   });
 
+  function getResolvedTheme() {
+    const manual = document.documentElement.dataset.theme;
+    if (manual === 'light' || manual === 'dark') return manual;
+    return lightQuery && lightQuery.matches ? 'light' : 'dark';
+  }
+
+  function syncThemeUi() {
+    const isLight = getResolvedTheme() === 'light';
+    if (themeColorMeta) {
+      themeColorMeta.content = isLight ? '#e8edf3' : '#0b0d10';
+    }
+    if (themeBtn) {
+      themeBtn.setAttribute('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme');
+      themeBtn.setAttribute('aria-pressed', String(isLight));
+    }
+  }
+
+  if (themeBtn) {
+    themeBtn.addEventListener('click', (e) => {
+      const next = getResolvedTheme() === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {}
+      syncThemeUi();
+      if (e.detail !== 0) {
+        themeBtn.blur();
+        if (e.pointerType !== 'mouse') {
+          triggerHaptic(HAPTIC_MS);
+        }
+      }
+    });
+  }
+
+  if (lightQuery && typeof lightQuery.addEventListener === 'function') {
+    lightQuery.addEventListener('change', syncThemeUi);
+  }
+
+  syncThemeUi();
   renderIdle();
 })();

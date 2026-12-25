@@ -6,6 +6,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#0b0d10">
+  <script>
+    (() => {
+      try {
+        const s = localStorage.getItem('bpm-theme');
+        const t = (s === 'light' || s === 'dark')
+          ? s
+          : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        if (s === 'light' || s === 'dark') document.documentElement.dataset.theme = s;
+        const m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = t === 'light' ? '#e8edf3' : '#0b0d10';
+      } catch {}
+    })();
+  </script>
   <title>404 — Page Not Found | Tap BPM</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-48x48.png" type="image/png" sizes="48x48">
