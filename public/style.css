@@ -161,7 +161,7 @@
 
     --toggle-border: #bcc7d7;
     --toggle-bg: transparent;
-    --toggle-hover-bg: #e7edf5;
+    --toggle-hover-bg: #dde5f0;
     --toggle-color: #55647a;
     --toggle-hover-color: #152030;
 
@@ -244,7 +244,7 @@
 
   --toggle-border: #bcc7d7;
   --toggle-bg: transparent;
-  --toggle-hover-bg: #e7edf5;
+  --toggle-hover-bg: #dde5f0;
   --toggle-color: #55647a;
   --toggle-hover-color: #152030;
 
@@ -408,10 +408,20 @@ button:focus-visible {
   color: var(--toggle-color);
   opacity: 0.42;
   cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: opacity 140ms ease, background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.theme-toggle:hover,
+@media (hover: hover) {
+  .theme-toggle:hover {
+    opacity: 1;
+    background: var(--toggle-hover-bg);
+    color: var(--toggle-hover-color);
+  }
+}
+
 .theme-toggle:focus-visible {
   opacity: 1;
   background: var(--toggle-hover-bg);
@@ -422,36 +432,35 @@ button:focus-visible {
   transform: translateY(1px);
 }
 
-@media (any-hover: none) and (pointer: coarse) {
+.theme-ico {
+  display: none;
+  width: 13px;
+  height: 13px;
+}
+
+:root:not([data-theme]) .theme-ico--auto,
+:root[data-theme="light"] .theme-ico--light,
+:root[data-theme="dark"] .theme-ico--dark {
+  display: block;
+}
+
+@media (any-hover: none) and (pointer: coarse), (max-width: 600px) {
   .theme-toggle {
-    opacity: 0.58;
-  }
-}
-
-.theme-ico--sun {
-  display: block;
-}
-
-.theme-ico--moon {
-  display: none;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .theme-ico--sun {
-    display: none;
+    width: 36px;
+    height: 36px;
+    opacity: 0.62;
   }
 
-  :root:not([data-theme="dark"]) .theme-ico--moon {
-    display: block;
+  .theme-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
-}
 
-:root[data-theme="light"] .theme-ico--sun {
-  display: none;
-}
-
-:root[data-theme="light"] .theme-ico--moon {
-  display: block;
+  .theme-ico {
+    width: 15px;
+    height: 15px;
+  }
 }
 
 .accent-strip {

@@ -426,31 +426,61 @@
     }
   });
 
-  function getResolvedTheme() {
+  function getThemePref() {
     const manual = document.documentElement.dataset.theme;
     if (manual === 'light' || manual === 'dark') return manual;
+    return 'auto';
+  }
+
+  function getResolvedTheme() {
+    const pref = getThemePref();
+    if (pref === 'light' || pref === 'dark') return pref;
     return lightQuery && lightQuery.matches ? 'light' : 'dark';
   }
 
+  function getNextThemePref() {
+    const system = lightQuery && lightQuery.matches ? 'light' : 'dark';
+    const opposite = system === 'light' ? 'dark' : 'light';
+    const pref = getThemePref();
+    if (pref === 'auto') return opposite;
+    return pref === opposite ? system : 'auto';
+  }
+
   function syncThemeUi() {
-    const isLight = getResolvedTheme() === 'light';
+    const pref = getThemePref();
+    const resolved = getResolvedTheme();
+    const next = getNextThemePref();
     if (themeColorMeta) {
-      themeColorMeta.content = isLight ? '#e8edf3' : '#0b0d10';
+      themeColorMeta.content = resolved === 'light' ? '#e8edf3' : '#0b0d10';
     }
     if (themeBtn) {
-      themeBtn.setAttribute('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme');
-      themeBtn.setAttribute('aria-pressed', String(isLight));
+      const currentLbl = pref === 'auto'
+        ? `Auto (${resolved})`
+        : pref === 'light' ? 'Light' : 'Dark';
+      const label = `Theme: ${currentLbl} — click for ${next}`;
+      themeBtn.setAttribute('aria-label', label);
+      themeBtn.setAttribute('title', label);
     }
+  }
+
+  function setThemePref(pref) {
+    if (pref === 'light' || pref === 'dark') {
+      document.documentElement.dataset.theme = pref;
+      try {
+        localStorage.setItem(THEME_KEY, pref);
+      } catch {}
+    } else {
+      delete document.documentElement.dataset.theme;
+      try {
+        localStorage.removeItem(THEME_KEY);
+      } catch {}
+    }
+    syncThemeUi();
   }
 
   if (themeBtn) {
     themeBtn.addEventListener('click', (e) => {
-      const next = getResolvedTheme() === 'light' ? 'dark' : 'light';
-      document.documentElement.dataset.theme = next;
-      try {
-        localStorage.setItem(THEME_KEY, next);
-      } catch {}
-      syncThemeUi();
+      setThemePref(getNextThemePref());
       if (e.detail !== 0) {
         themeBtn.blur();
         if (e.pointerType !== 'mouse') {
