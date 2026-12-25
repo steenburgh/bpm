@@ -1,7 +1,6 @@
 {
   "name": "BPM — Tap Tempo",
   "short_name": "BPM",
-  "description": "Minimal, ad-free online BPM counter and tap tempo calculator with 1–8 beat cycles and timing accuracy.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
