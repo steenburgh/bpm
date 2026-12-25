@@ -5,85 +5,311 @@
 
   const RESET_TIMEOUT_MS = 2500;
   const MAX_TAPS = 16;
-  const PULSE_DURATION_MS = 140;
+  const PULSE_MS = 120;
+  const RST_PRESS_MS = 115;
 
-  const bpmValueEl = document.getElementById('bpm-value');
-  const bpmMetaEl = document.getElementById('bpm-meta');
+  const statusLbl = document.getElementById('status-lbl');
+  const stripHintEl = document.getElementById('strip-hint');
+  const bufReadoutEl = document.getElementById('buf-readout');
+  const bufCountEl = document.getElementById('buf-count');
+  const bpmHeroEl = document.getElementById('bpm-hero');
+  const exactPipEl = document.getElementById('exact-pip');
+  const exactStatEl = document.getElementById('exact-stat');
+  const accPipEl = document.getElementById('acc-pip');
+  const accValEl = document.getElementById('acc-val');
+  const tapsPipEl = document.getElementById('taps-pip');
+  const tapsStatEl = document.getElementById('taps-stat');
   const tapBtn = document.getElementById('tap-btn');
   const resetBtn = document.getElementById('reset-btn');
+  const beatKeysEl = document.getElementById('beat-keys');
+  const beatLedsEl = document.getElementById('beat-leds');
 
+  const beatBtns = [];
+  const beatLeds = [];
+  for (let i = 1; i <= 8; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'beat-btn';
+    b.textContent = String(i);
+    b.dataset.n = String(i);
+    b.setAttribute('aria-label', i === 1 ? '1 beat cycle' : `${i} beat cycle`);
+    beatKeysEl.appendChild(b);
+    beatBtns.push(b);
+
+    const l = document.createElement('div');
+    l.className = 'beat-led';
+    beatLedsEl.appendChild(l);
+    beatLeds.push(l);
+  }
+
+  let cycleLen = 4;
+  let beatIdx = 0;
   let taps = [];
   let totalTaps = 0;
+  let isLocked = false;
+  let activeIntervalMs = null;
+  let anchorPerf = null;
+  let lastWrapCount = 0;
   let pulseTimer = null;
+  let rstTimer = null;
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function getRequiredTaps() {
+    return cycleLen >= 2 ? cycleLen : 2;
+  }
+
+  function renderSelector() {
+    beatBtns.forEach((btn, idx) => {
+      const n = idx + 1;
+      btn.classList.toggle('is-in-range', n <= cycleLen);
+      btn.classList.toggle('is-selected', n === cycleLen);
+      btn.classList.toggle('is-out', n > cycleLen);
+      btn.setAttribute('aria-pressed', String(n === cycleLen));
+    });
+
+    const acqCount = (!isLocked && taps.length > 0) ? taps.length : 0;
+
+    beatLeds.forEach((led, idx) => {
+      const n = idx + 1;
+      led.className = 'beat-led';
+      if (n > cycleLen) {
+        led.classList.add('is-out');
+        return;
+      }
+      if (isLocked && activeIntervalMs !== null) {
+        if (idx === beatIdx) {
+          led.classList.add('is-beat');
+          if (idx === 0) led.classList.add('is-one');
+        }
+      } else if (acqCount > 0 && idx === Math.min(acqCount - 1, cycleLen - 1)) {
+        led.classList.add('is-acq-dim');
+      }
+    });
+  }
+
+  function computeAccuracy(tapArr, bpm) {
+    if (tapArr.length < 3) return { pct: 100, errBpm: 0, hasSpread: false };
+    const intervals = [];
+    for (let i = 1; i < tapArr.length; i++) {
+      intervals.push(tapArr[i] - tapArr[i - 1]);
+    }
+    const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+    const meanDev = intervals.reduce((s, iv) => s + Math.abs(iv - avg) / avg, 0) / intervals.length;
+    const pct = Math.round(Math.max(0, Math.min(100, (1 - meanDev * 2.5) * 100)));
+    return { pct, errBpm: bpm * meanDev, hasSpread: true };
+  }
 
   function triggerPulse() {
-    tapBtn.classList.remove('is-tapped');
-    void tapBtn.offsetWidth;
-    tapBtn.classList.add('is-tapped');
-
-    if (pulseTimer !== null) {
-      clearTimeout(pulseTimer);
-    }
+    document.body.classList.remove('is-tapped');
+    void document.body.offsetWidth;
+    document.body.classList.add('is-tapped');
+    if (pulseTimer !== null) clearTimeout(pulseTimer);
     pulseTimer = setTimeout(() => {
-      tapBtn.classList.remove('is-tapped');
+      document.body.classList.remove('is-tapped');
       pulseTimer = null;
-    }, PULSE_DURATION_MS);
+    }, PULSE_MS);
+  }
+
+  function pressResetBriefly() {
+    document.body.classList.remove('is-rst-press');
+    void document.body.offsetWidth;
+    document.body.classList.add('is-rst-press');
+    if (rstTimer !== null) clearTimeout(rstTimer);
+    rstTimer = setTimeout(() => {
+      document.body.classList.remove('is-rst-press');
+      rstTimer = null;
+    }, RST_PRESS_MS);
+  }
+
+  function updateBuffer(len) {
+    bufCountEl.textContent = pad2(len);
+    bufReadoutEl.classList.toggle('is-full', len >= MAX_TAPS);
+  }
+
+  function renderIdle() {
+    document.body.dataset.mode = 'idle';
+    isLocked = false;
+    activeIntervalMs = null;
+    anchorPerf = null;
+    statusLbl.textContent = 'READY';
+    stripHintEl.textContent = '';
+    stripHintEl.hidden = true;
+    updateBuffer(0);
+    bpmHeroEl.textContent = '000';
+    bpmHeroEl.classList.add('is-idle');
+    exactPipEl.className = 'pip pip--dim';
+    exactStatEl.textContent = '000.0';
+    exactStatEl.classList.add('is-idle');
+    accValEl.className = 'stat-val is-idle';
+    accValEl.textContent = '±0.0';
+    accPipEl.className = 'pip pip--dim';
+    tapsPipEl.className = 'pip pip--dim';
+    tapsStatEl.textContent = '00';
+    tapsStatEl.classList.add('is-idle');
+    renderSelector();
+  }
+
+  function renderArmed(count, req) {
+    document.body.dataset.mode = 'armed';
+    isLocked = false;
+    activeIntervalMs = null;
+    anchorPerf = null;
+    statusLbl.textContent = 'COUNTING';
+    stripHintEl.textContent = `${req - count} MORE`;
+    stripHintEl.hidden = false;
+    updateBuffer(taps.length);
+    bpmHeroEl.textContent = '---';
+    bpmHeroEl.classList.add('is-idle');
+    exactPipEl.className = 'pip pip--dim';
+    exactStatEl.textContent = '---.-';
+    exactStatEl.classList.add('is-idle');
+    accValEl.className = 'stat-val is-idle';
+    accValEl.textContent = '±--';
+    accPipEl.className = 'pip pip--dim';
+    tapsPipEl.className = 'pip pip--red';
+    tapsStatEl.textContent = pad2(count);
+    tapsStatEl.classList.remove('is-idle');
+    renderSelector();
+  }
+
+  function renderLive(bpm, count, acc) {
+    document.body.dataset.mode = 'live';
+    isLocked = true;
+    statusLbl.textContent = 'LIVE';
+    stripHintEl.textContent = '';
+    stripHintEl.hidden = true;
+    updateBuffer(taps.length);
+    bpmHeroEl.textContent = String(Math.round(bpm));
+    bpmHeroEl.classList.remove('is-idle');
+    exactPipEl.className = 'pip';
+    exactStatEl.textContent = bpm.toFixed(1);
+    exactStatEl.classList.remove('is-idle');
+    tapsPipEl.className = 'pip pip--red';
+    tapsStatEl.textContent = pad2(count);
+    tapsStatEl.classList.remove('is-idle');
+
+    accValEl.className = 'stat-val';
+    accPipEl.className = 'pip';
+    if (!acc.hasSpread) {
+      accValEl.classList.add('is-idle');
+      accValEl.textContent = '±--';
+      accPipEl.classList.add('pip--dim');
+    } else {
+      const tone = acc.pct >= 90 ? 'acc-ok' : acc.pct >= 75 ? 'acc-warn' : 'acc-off';
+      const pipCls = acc.pct >= 90 ? '' : acc.pct >= 75 ? 'pip--amb' : 'pip--red';
+      if (pipCls) accPipEl.classList.add(pipCls);
+      accValEl.classList.add(tone);
+      accValEl.textContent = `±${acc.errBpm.toFixed(1)}`;
+    }
+  }
+
+  function resetAll(withPress = false) {
+    taps = [];
+    totalTaps = 0;
+    beatIdx = 0;
+    lastWrapCount = 0;
+    renderIdle();
+    if (withPress) pressResetBriefly();
   }
 
   function recordTap(now = performance.now()) {
-    if (taps.length > 0 && now - taps[taps.length - 1] > RESET_TIMEOUT_MS) {
+    document.body.classList.remove('is-rst-press');
+
+    const isResetPause = taps.length > 0 && now - taps[taps.length - 1] > RESET_TIMEOUT_MS;
+    if (isResetPause) {
       taps = [now];
       totalTaps = 1;
+      beatIdx = 0;
     } else {
       taps.push(now);
       totalTaps += 1;
-      if (taps.length > MAX_TAPS) {
-        taps.shift();
-      }
+      if (taps.length > MAX_TAPS) taps.shift();
     }
 
     triggerPulse();
 
-    if (taps.length === 1) {
-      bpmValueEl.textContent = '—';
-      bpmMetaEl.textContent = '1 tap · keep tapping…';
+    const req = getRequiredTaps();
+    if (totalTaps < req) {
+      renderArmed(totalTaps, req);
       return;
     }
 
-    const avgIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-    const bpm = 60000 / avgIntervalMs;
-
-    bpmValueEl.textContent = String(Math.round(bpm));
-    bpmMetaEl.textContent = `${bpm.toFixed(1)} BPM · ${totalTaps} taps`;
+    beatIdx = (totalTaps - 1) % cycleLen;
+    activeIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+    anchorPerf = now;
+    lastWrapCount = 0;
+    const bpm = 60000 / activeIntervalMs;
+    renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
+    renderSelector();
   }
 
-  function reset() {
-    taps = [];
-    totalTaps = 0;
-    bpmValueEl.textContent = '—';
-    bpmMetaEl.textContent = 'Tap or press Space';
+  function updateCycleLength(nextLen) {
+    cycleLen = nextLen;
+    beatIdx = beatIdx % cycleLen;
+    if (!isLocked && taps.length > 0) {
+      const req = getRequiredTaps();
+      if (totalTaps >= req && taps.length >= 2) {
+        activeIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+        anchorPerf = performance.now();
+        lastWrapCount = 0;
+        const bpm = 60000 / activeIntervalMs;
+        renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
+      } else {
+        renderArmed(totalTaps, req);
+        return;
+      }
+    }
+    renderSelector();
+  }
+
+  function tick(now) {
+    if (isLocked && activeIntervalMs !== null && anchorPerf !== null) {
+      const elapsed = now - anchorPerf;
+      const wrapCount = Math.floor(elapsed / activeIntervalMs);
+
+      if (wrapCount > lastWrapCount) {
+        lastWrapCount = wrapCount;
+        beatIdx = (beatIdx + 1) % cycleLen;
+        renderSelector();
+      }
+    }
+    requestAnimationFrame(tick);
   }
 
   tapBtn.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) {
-      return;
-    }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     recordTap();
   });
 
+  tapBtn.addEventListener('click', (e) => {
+    if (e.detail === 0) recordTap();
+  });
+
   resetBtn.addEventListener('click', () => {
-    reset();
+    resetAll(false);
+  });
+
+  beatKeysEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-n]');
+    if (!btn) return;
+    updateCycleLength(Number(btn.dataset.n));
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) {
-      return;
-    }
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.code === 'Space') {
       e.preventDefault();
       recordTap();
     } else if (e.key === 'Escape' || e.key.toLowerCase() === 'r') {
-      reset();
+      resetAll(true);
+    } else if (e.key >= '1' && e.key <= '8') {
+      updateCycleLength(Number(e.key));
     }
   });
+
+  renderIdle();
+  requestAnimationFrame(tick);
 })();

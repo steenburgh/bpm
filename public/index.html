@@ -5,27 +5,67 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BPM — Tap Tempo</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230f1115' stroke='%234f8cff' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%234f8cff'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' fill='%230b0d10' stroke='%233a4454' stroke-width='2'/%3E%3Crect x='7' y='8' width='8' height='8' fill='%23e6222f'/%3E%3Crect x='7' y='21' width='18' height='4' fill='%237bb8e8'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Share+Tech+Mono&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
-<body>
-  <main class="container">
-    <header class="header">
-      <h1>BPM · Tap Tempo</h1>
-    </header>
+<body data-mode="idle">
+  <main class="stage">
+    <section class="instrument" aria-label="BPM Tap Tempo">
+      <div class="top-strip">
+        <span class="top-strip-left">
+          <span class="status-pip" aria-hidden="true"></span>
+          <span id="status-lbl">READY</span>
+        </span>
+        <span class="top-strip-right">
+          <span id="strip-hint" class="strip-hint" hidden></span>
+          <span id="buf-readout" class="buf-readout">BUF <strong id="buf-count">00</strong>/16</span>
+        </span>
+      </div>
 
-    <section class="readout" aria-live="polite">
-      <div id="bpm-value" class="bpm-value">—</div>
-      <p id="bpm-meta" class="bpm-meta">Tap or press Space</p>
+      <div class="display-row">
+        <div class="hero-cell">
+          <div class="hero-lbl">
+            <span>TEMPO // BPM</span>
+            <span class="beat-dot" aria-hidden="true"></span>
+          </div>
+          <div id="bpm-hero" class="hero-bpm is-idle" aria-live="polite">000</div>
+        </div>
+
+        <div class="rail">
+          <div class="stat-cell">
+            <div class="stat-lbl"><span>EXACT</span><span id="exact-pip" class="pip pip--dim" aria-hidden="true"></span></div>
+            <div id="exact-stat" class="stat-val is-idle">000.0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-lbl"><span>ACC</span><span id="acc-pip" class="pip pip--dim" aria-hidden="true"></span></div>
+            <div id="acc-val" class="stat-val is-idle">±0.0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-lbl"><span>TAPS</span><span id="taps-pip" class="pip pip--dim" aria-hidden="true"></span></div>
+            <div id="taps-stat" class="stat-val stat-val--red is-idle">00</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-deck">
+        <button id="tap-btn" class="hw-btn hw-tap" type="button">
+          <span>TAP</span>
+          <span class="hw-led" aria-hidden="true"></span>
+        </button>
+        <button id="reset-btn" class="hw-btn hw-rst" type="button">RST</button>
+      </div>
+
+      <div class="beat-row">
+        <div id="beat-keys" class="beat-keys" role="group" aria-label="Select beat cycle length 1 to 8"></div>
+        <div id="beat-leds" class="beat-leds" aria-hidden="true"></div>
+      </div>
     </section>
 
-    <div class="controls">
-      <button id="tap-btn" class="tap-btn" type="button">TAP</button>
-      <button id="reset-btn" class="reset-btn" type="button">Reset</button>
-    </div>
-
-    <p class="hint">Space to tap · R or Esc to reset</p>
+    <p class="hint">Space to tap · Esc to reset · 1–8 cycle</p>
   </main>
 </body>
 </html>
