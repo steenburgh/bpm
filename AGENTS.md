@@ -1,1 +1,1 @@
-- Consider updating the og-image if the UI changes significantly
+- Consider updating the og-image (`node scripts/generate-og.mjs`) if the UI changes significantly
