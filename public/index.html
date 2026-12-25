@@ -15,17 +15,27 @@
 </head>
 <body data-mode="idle">
   <main class="stage">
-    <section class="instrument" aria-label="BPM Tap Tempo">
-      <div class="top-strip">
-        <span class="top-strip-left">
-          <span class="status-pip" aria-hidden="true"></span>
-          <span id="status-lbl">READY</span>
-        </span>
-        <span class="top-strip-right">
-          <span id="strip-hint" class="strip-hint" hidden></span>
-          <span id="buf-readout" class="buf-readout">BUF <strong id="buf-count">00</strong>/16</span>
-        </span>
-      </div>
+    <div class="chassis">
+      <div class="corner-br corner-br--tl" aria-hidden="true"></div>
+      <div class="corner-br corner-br--tr" aria-hidden="true"></div>
+      <div class="corner-br corner-br--bl" aria-hidden="true"></div>
+      <div class="corner-br corner-br--br" aria-hidden="true"></div>
+      <section class="instrument" aria-label="BPM Tap Tempo">
+        <div class="top-strip">
+          <span class="top-strip-left">
+            <span class="status-pip" aria-hidden="true"></span>
+            <span id="status-lbl">READY</span>
+          </span>
+          <span class="top-strip-right">
+            <span id="strip-hint" class="strip-hint" hidden></span>
+            <span id="buf-readout" class="buf-readout">BUF <strong id="buf-count">00</strong>/16</span>
+          </span>
+        </div>
+
+        <div class="accent-strip" aria-hidden="true">
+          <span class="accent-strip-a"></span>
+          <span class="accent-strip-b"></span>
+        </div>
 
       <div class="display-row">
         <div class="hero-cell">
@@ -62,9 +72,9 @@
 
       <div class="beat-row">
         <div id="beat-keys" class="beat-keys" role="group" aria-label="Select beat cycle length 1 to 8"></div>
-        <div id="beat-leds" class="beat-leds" aria-hidden="true"></div>
       </div>
-    </section>
+      </section>
+    </div>
 
     <p class="hint">Space to tap · Esc to reset · 1–8 cycle</p>
   </main>

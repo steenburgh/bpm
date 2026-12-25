@@ -7,7 +7,6 @@
   const MAX_TAPS = 16;
   const MIN_TAP_GAP_MS = 30;
   const PULSE_MS = 120;
-  const RST_PRESS_MS = 115;
   const HAPTIC_MS = 1;
   const HW_KEY_RE = /^(Key|Digit|Space|Escape|Enter|Tab|Backspace|Arrow|Shift|Control|Alt|Meta|Numpad)/;
 
@@ -25,10 +24,8 @@
   const tapBtn = document.getElementById('tap-btn');
   const resetBtn = document.getElementById('reset-btn');
   const beatKeysEl = document.getElementById('beat-keys');
-  const beatLedsEl = document.getElementById('beat-leds');
 
   const beatBtns = [];
-  const beatLeds = [];
   for (let i = 1; i <= 8; i++) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -38,11 +35,6 @@
     b.setAttribute('aria-label', i === 1 ? '1 beat cycle' : `${i} beat cycle`);
     beatKeysEl.appendChild(b);
     beatBtns.push(b);
-
-    const l = document.createElement('div');
-    l.className = 'beat-led';
-    beatLedsEl.appendChild(l);
-    beatLeds.push(l);
   }
 
   let cycleLen = 4;
@@ -50,12 +42,12 @@
   let taps = [];
   let totalTaps = 0;
   let isLocked = false;
+  let isLockFill = false;
   let activeIntervalMs = null;
   let anchorPerf = null;
   let lastWrapCount = 0;
   let rafId = null;
   let pulseTimer = null;
-  let rstTimer = null;
   let tapHapticPending = false;
 
   function pad2(n) {
@@ -67,31 +59,19 @@
   }
 
   function renderSelector() {
+    const isLiveBeat = isLocked && activeIntervalMs !== null;
+    const fillCount = isLockFill
+      ? cycleLen
+      : (!isLocked && taps.length > 0 ? Math.min(taps.length, cycleLen) : 0);
+
     beatBtns.forEach((btn, idx) => {
       const n = idx + 1;
-      btn.classList.toggle('is-in-range', n <= cycleLen);
+      const inRange = n <= cycleLen;
+      const isLit = inRange && (fillCount > 0 ? n <= fillCount : (isLiveBeat && idx === beatIdx));
       btn.classList.toggle('is-selected', n === cycleLen);
-      btn.classList.toggle('is-out', n > cycleLen);
+      btn.classList.toggle('is-beat', isLit);
+      btn.classList.toggle('is-one', isLit && idx === 0);
       btn.setAttribute('aria-pressed', String(n === cycleLen));
-    });
-
-    const acqCount = (!isLocked && taps.length > 0) ? taps.length : 0;
-
-    beatLeds.forEach((led, idx) => {
-      const n = idx + 1;
-      led.className = 'beat-led';
-      if (n > cycleLen) {
-        led.classList.add('is-out');
-        return;
-      }
-      if (isLocked && activeIntervalMs !== null) {
-        if (idx === beatIdx) {
-          led.classList.add('is-beat');
-          if (idx === 0) led.classList.add('is-one');
-        }
-      } else if (acqCount > 0 && idx === Math.min(acqCount - 1, cycleLen - 1)) {
-        led.classList.add('is-acq-dim');
-      }
     });
   }
 
@@ -129,17 +109,6 @@
     }, PULSE_MS);
   }
 
-  function pressResetBriefly() {
-    document.body.classList.remove('is-rst-press');
-    void document.body.offsetWidth;
-    document.body.classList.add('is-rst-press');
-    if (rstTimer !== null) clearTimeout(rstTimer);
-    rstTimer = setTimeout(() => {
-      document.body.classList.remove('is-rst-press');
-      rstTimer = null;
-    }, RST_PRESS_MS);
-  }
-
   function updateBuffer(len) {
     bufCountEl.textContent = pad2(len);
     bufReadoutEl.classList.toggle('is-full', len >= MAX_TAPS);
@@ -162,6 +131,7 @@
     stopTick();
     document.body.dataset.mode = 'idle';
     isLocked = false;
+    isLockFill = false;
     activeIntervalMs = null;
     anchorPerf = null;
     statusLbl.textContent = 'READY';
@@ -186,6 +156,7 @@
     stopTick();
     document.body.dataset.mode = 'armed';
     isLocked = false;
+    isLockFill = false;
     activeIntervalMs = null;
     anchorPerf = null;
     statusLbl.textContent = 'COUNTING';
@@ -237,13 +208,12 @@
     }
   }
 
-  function resetAll(withPress = false) {
+  function resetAll() {
     taps = [];
     totalTaps = 0;
     beatIdx = 0;
     lastWrapCount = 0;
     renderIdle();
-    if (withPress) pressResetBriefly();
   }
 
   function recordTap(now = performance.now()) {
@@ -251,13 +221,12 @@
       return false;
     }
 
-    document.body.classList.remove('is-rst-press');
-
     const isResetPause = taps.length > 0 && now - taps[taps.length - 1] > RESET_TIMEOUT_MS;
     if (isResetPause) {
       taps = [now];
       totalTaps = 1;
       beatIdx = 0;
+      isLockFill = false;
     } else {
       taps.push(now);
       totalTaps += 1;
@@ -272,11 +241,13 @@
       return true;
     }
 
+    const wasLocked = isLocked;
     beatIdx = (totalTaps - 1) % cycleLen;
     activeIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
     if (!(activeIntervalMs > 0)) return true;
     anchorPerf = now;
     lastWrapCount = 0;
+    isLockFill = !wasLocked;
     const bpm = 60000 / activeIntervalMs;
     renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
     renderSelector();
@@ -292,6 +263,8 @@
       if (totalTaps >= req && taps.length >= 2) {
         const nextInterval = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
         if (nextInterval > 0) {
+          beatIdx = cycleLen - 1;
+          isLockFill = true;
           activeIntervalMs = nextInterval;
           anchorPerf = performance.now();
           lastWrapCount = 0;
@@ -305,6 +278,8 @@
         renderArmed(totalTaps, req);
         return;
       }
+    } else if (isLocked) {
+      isLockFill = false;
     }
     renderSelector();
   }
@@ -317,6 +292,7 @@
 
     if (wrapCount > lastWrapCount) {
       lastWrapCount = wrapCount;
+      isLockFill = false;
       beatIdx = (beatIdx + 1) % cycleLen;
       renderSelector();
     }
@@ -347,7 +323,7 @@
   });
 
   resetBtn.addEventListener('click', (e) => {
-    resetAll(false);
+    resetAll();
     if (e.pointerType !== 'mouse' && e.detail !== 0) {
       triggerHaptic(HAPTIC_MS);
     }
@@ -371,7 +347,7 @@
       e.preventDefault();
       recordTap();
     } else if (e.key === 'Escape') {
-      resetAll(true);
+      resetAll();
     } else if (e.key >= '1' && e.key <= '8') {
       updateCycleLength(Number(e.key));
     }
