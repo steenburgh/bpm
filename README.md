@@ -10,7 +10,7 @@ A minimal, zero-dependency tap-tempo BPM calculator for [bpm.duncansteenburgh.co
 - **Rolling telemetry:** Rounded BPM hero display with 1-decimal `EXACT`, timing spread `ACC` (`± x` BPM, color-coded by steadiness), and `TAPS` count across a rolling window of up to 16 taps.
 - **Beat cycle LEDs & status dots:** Synced `1–8` beat cycle LEDs track the locked tempo, while the BPM and side telemetry dots light up when each readout has data.
 - **Auto-restart on pause:** Resumes a fresh measurement automatically after a 2.5s pause between taps.
-- **Keyboard shortcuts:** `Space` to tap, `R` or `Esc` to reset, `1–8` to set beat cycle length.
+- **Keyboard shortcuts:** `Space` to tap, `Esc` to reset, `1–8` to set beat cycle length.
 
 ## Local Preview
 

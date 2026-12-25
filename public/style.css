@@ -131,6 +131,7 @@ body[data-mode="idle"] .buf-readout strong {
   width: 6px;
   height: 6px;
   background: var(--idle);
+  transition: background-color 140ms ease;
 }
 
 body[data-mode="idle"] .status-pip {
@@ -139,15 +140,11 @@ body[data-mode="idle"] .status-pip {
 }
 
 body[data-mode="armed"] .status-pip {
-  background: var(--n-blue);
+  background: var(--n-amber);
 }
 
 body[data-mode="live"] .status-pip {
-  background: #2f3847;
-}
-
-body[data-mode="live"].is-tapped .status-pip {
-  background: var(--n-red);
+  background: var(--n-blue);
 }
 
 /* ── 2-Column Display Band ──────────────────────────────── */

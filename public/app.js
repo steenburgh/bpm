@@ -5,6 +5,7 @@
 
   const RESET_TIMEOUT_MS = 2500;
   const MAX_TAPS = 16;
+  const MIN_TAP_GAP_MS = 30;
   const PULSE_MS = 120;
   const RST_PRESS_MS = 115;
 
@@ -50,6 +51,7 @@
   let activeIntervalMs = null;
   let anchorPerf = null;
   let lastWrapCount = 0;
+  let rafId = null;
   let pulseTimer = null;
   let rstTimer = null;
 
@@ -129,7 +131,21 @@
     bufReadoutEl.classList.toggle('is-full', len >= MAX_TAPS);
   }
 
+  function stopTick() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function startTick() {
+    if (rafId === null && isLocked && activeIntervalMs !== null && anchorPerf !== null) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
   function renderIdle() {
+    stopTick();
     document.body.dataset.mode = 'idle';
     isLocked = false;
     activeIntervalMs = null;
@@ -153,6 +169,7 @@
   }
 
   function renderArmed(count, req) {
+    stopTick();
     document.body.dataset.mode = 'armed';
     isLocked = false;
     activeIntervalMs = null;
@@ -216,6 +233,10 @@
   }
 
   function recordTap(now = performance.now()) {
+    if (taps.length > 0 && now - taps[taps.length - 1] < MIN_TAP_GAP_MS) {
+      return;
+    }
+
     document.body.classList.remove('is-rst-press');
 
     const isResetPause = taps.length > 0 && now - taps[taps.length - 1] > RESET_TIMEOUT_MS;
@@ -239,11 +260,13 @@
 
     beatIdx = (totalTaps - 1) % cycleLen;
     activeIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+    if (!(activeIntervalMs > 0)) return;
     anchorPerf = now;
     lastWrapCount = 0;
     const bpm = 60000 / activeIntervalMs;
     renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
     renderSelector();
+    startTick();
   }
 
   function updateCycleLength(nextLen) {
@@ -252,11 +275,17 @@
     if (!isLocked && taps.length > 0) {
       const req = getRequiredTaps();
       if (totalTaps >= req && taps.length >= 2) {
-        activeIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-        anchorPerf = performance.now();
-        lastWrapCount = 0;
-        const bpm = 60000 / activeIntervalMs;
-        renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
+        const nextInterval = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+        if (nextInterval > 0) {
+          activeIntervalMs = nextInterval;
+          anchorPerf = performance.now();
+          lastWrapCount = 0;
+          const bpm = 60000 / activeIntervalMs;
+          renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
+          renderSelector();
+          startTick();
+          return;
+        }
       } else {
         renderArmed(totalTaps, req);
         return;
@@ -266,17 +295,17 @@
   }
 
   function tick(now) {
-    if (isLocked && activeIntervalMs !== null && anchorPerf !== null) {
-      const elapsed = now - anchorPerf;
-      const wrapCount = Math.floor(elapsed / activeIntervalMs);
+    rafId = null;
+    if (!isLocked || activeIntervalMs === null || anchorPerf === null) return;
+    const elapsed = now - anchorPerf;
+    const wrapCount = Math.floor(elapsed / activeIntervalMs);
 
-      if (wrapCount > lastWrapCount) {
-        lastWrapCount = wrapCount;
-        beatIdx = (beatIdx + 1) % cycleLen;
-        renderSelector();
-      }
+    if (wrapCount > lastWrapCount) {
+      lastWrapCount = wrapCount;
+      beatIdx = (beatIdx + 1) % cycleLen;
+      renderSelector();
     }
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
   }
 
   tapBtn.addEventListener('pointerdown', (e) => {
@@ -303,7 +332,7 @@
     if (e.code === 'Space') {
       e.preventDefault();
       recordTap();
-    } else if (e.key === 'Escape' || e.key.toLowerCase() === 'r') {
+    } else if (e.key === 'Escape') {
       resetAll(true);
     } else if (e.key >= '1' && e.key <= '8') {
       updateCycleLength(Number(e.key));
@@ -311,5 +340,4 @@
   });
 
   renderIdle();
-  requestAnimationFrame(tick);
 })();
