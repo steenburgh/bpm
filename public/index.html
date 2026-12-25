@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
   <title>Tap BPM — Free Online BPM Counter &amp; Tap Tempo</title>
-  <meta name="description" content="Instant, ad-free online BPM counter and tap tempo calculator. Tap with spacebar, mouse, or touch for exact BPM, timing accuracy, and 1–8 beat cycles.">
+  <meta name="description" content="Instant, ad-free online BPM counter and tap tempo calculator. Tap with spacebar, mouse, or touch for BPM, ms interval, timing accuracy, and 1–8 beat cycles.">
   <link rel="canonical" href="https://bpm.duncansteenburgh.com/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-48x48.png" type="image/png" sizes="48x48">
@@ -16,7 +16,7 @@
   <meta property="og:site_name" content="BPM — Tap Tempo">
   <meta property="og:url" content="https://bpm.duncansteenburgh.com/">
   <meta property="og:title" content="Tap BPM — Free Online BPM Counter &amp; Tap Tempo">
-  <meta property="og:description" content="Instant, ad-free online BPM counter and tap tempo calculator. Tap with spacebar, mouse, or touch for exact BPM, timing accuracy, and 1–8 beat cycles.">
+  <meta property="og:description" content="Instant, ad-free online BPM counter and tap tempo calculator. Tap with spacebar, mouse, or touch for BPM, ms interval, timing accuracy, and 1–8 beat cycles.">
   <meta property="og:image" content="https://bpm.duncansteenburgh.com/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -32,7 +32,7 @@
     "name": "BPM — Tap Tempo",
     "alternateName": ["Tap BPM", "BPM Counter", "Online Tap Tempo"],
     "url": "https://bpm.duncansteenburgh.com/",
-    "description": "Instant, ad-free online BPM counter and tap tempo calculator. Tap with spacebar, mouse, or touch for exact BPM, timing accuracy, and 1–8 beat cycles.",
+    "description": "Instant, ad-free online BPM counter and tap tempo calculator. Tap with spacebar, mouse, or touch for BPM, ms interval, timing accuracy, and 1–8 beat cycles.",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Any",
     "browserRequirements": "Requires JavaScript",
@@ -45,7 +45,7 @@
     "image": "https://bpm.duncansteenburgh.com/og-image.png",
     "featureList": [
       "Full-measure lock with 1–8 beat cycle selector",
-      "Rolling 16-tap average with 1-decimal exact BPM",
+      "Rolling 16-tap average with beat interval in milliseconds",
       "Timing accuracy spread (±BPM)",
       "Keyboard shortcuts (Space, Esc, 1–8)"
     ]
@@ -90,8 +90,8 @@
 
         <div class="rail">
           <div class="stat-cell">
-            <div class="stat-lbl"><span>EXACT</span><span id="exact-pip" class="pip pip--dim" aria-hidden="true"></span></div>
-            <div id="exact-stat" class="stat-val is-idle">000.0</div>
+            <div class="stat-lbl"><span>MS</span><span id="ms-pip" class="pip pip--dim" aria-hidden="true"></span></div>
+            <div id="ms-stat" class="stat-val is-idle">000</div>
           </div>
           <div class="stat-cell">
             <div class="stat-lbl"><span>ACC</span><span id="acc-pip" class="pip pip--dim" aria-hidden="true"></span></div>
@@ -105,14 +105,17 @@
       </div>
 
       <div class="btn-deck">
-        <button id="tap-btn" class="hw-btn hw-tap" type="button">
-          <span>TAP</span>
-          <span class="hw-led" aria-hidden="true"></span>
-        </button>
-        <button id="reset-btn" class="hw-btn hw-rst" type="button">RST</button>
+        <div class="deck-keys">
+          <button id="tap-btn" class="hw-btn hw-tap" type="button">
+            <span>TAP</span>
+            <span class="hw-led" aria-hidden="true"></span>
+          </button>
+          <button id="reset-btn" class="hw-btn hw-rst" type="button">RST</button>
+        </div>
       </div>
 
       <div class="beat-row">
+        <div id="led-bank" class="led-bank" aria-hidden="true"></div>
         <div id="beat-keys" class="beat-keys" role="group" aria-label="Select beat cycle length 1 to 8"></div>
       </div>
       </section>

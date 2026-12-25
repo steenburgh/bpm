@@ -15,18 +15,26 @@
   const bufReadoutEl = document.getElementById('buf-readout');
   const bufCountEl = document.getElementById('buf-count');
   const bpmHeroEl = document.getElementById('bpm-hero');
-  const exactPipEl = document.getElementById('exact-pip');
-  const exactStatEl = document.getElementById('exact-stat');
+  const msPipEl = document.getElementById('ms-pip');
+  const msStatEl = document.getElementById('ms-stat');
   const accPipEl = document.getElementById('acc-pip');
   const accValEl = document.getElementById('acc-val');
   const tapsPipEl = document.getElementById('taps-pip');
   const tapsStatEl = document.getElementById('taps-stat');
   const tapBtn = document.getElementById('tap-btn');
   const resetBtn = document.getElementById('reset-btn');
+  const ledBankEl = document.getElementById('led-bank');
   const beatKeysEl = document.getElementById('beat-keys');
 
+  const panelLeds = [];
   const beatBtns = [];
   for (let i = 1; i <= 8; i++) {
+    if (ledBankEl) {
+      const led = document.createElement('span');
+      led.className = 'panel-led';
+      ledBankEl.appendChild(led);
+      panelLeds.push(led);
+    }
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'beat-btn';
@@ -49,6 +57,34 @@
   let rafId = null;
   let pulseTimer = null;
   let tapHapticPending = false;
+  const punchTimers = new WeakMap();
+
+  function clearPunch(el) {
+    const timer = punchTimers.get(el);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      punchTimers.delete(el);
+    }
+    el.classList.remove('is-punching', 'is-key-punch');
+  }
+
+  function triggerPunch(el, cls, ms) {
+    if (!el) return;
+    clearPunch(el);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    const timer = setTimeout(() => {
+      el.classList.remove(cls);
+      punchTimers.delete(el);
+    }, ms + 60);
+    punchTimers.set(el, timer);
+  }
+
+  [resetBtn, ...beatBtns].forEach((el) => {
+    el.addEventListener('animationend', (e) => {
+      if (e.target === el) clearPunch(el);
+    });
+  });
 
   function pad2(n) {
     return String(n).padStart(2, '0');
@@ -69,9 +105,14 @@
       const inRange = n <= cycleLen;
       const isLit = inRange && (fillCount > 0 ? n <= fillCount : (isLiveBeat && idx === beatIdx));
       btn.classList.toggle('is-selected', n === cycleLen);
-      btn.classList.toggle('is-beat', isLit);
-      btn.classList.toggle('is-one', isLit && idx === 0);
+      btn.classList.toggle('is-in-range', inRange);
       btn.setAttribute('aria-pressed', String(n === cycleLen));
+
+      const led = panelLeds[idx];
+      if (led) {
+        led.classList.toggle('is-beat', isLit);
+        led.classList.toggle('is-one', isLit && idx === 0);
+      }
     });
   }
 
@@ -140,9 +181,9 @@
     updateBuffer(0);
     bpmHeroEl.textContent = '000';
     bpmHeroEl.classList.add('is-idle');
-    exactPipEl.className = 'pip pip--dim';
-    exactStatEl.textContent = '000.0';
-    exactStatEl.classList.add('is-idle');
+    msPipEl.className = 'pip pip--dim';
+    msStatEl.textContent = '000';
+    msStatEl.classList.add('is-idle');
     accValEl.className = 'stat-val is-idle';
     accValEl.textContent = '±0.0';
     accPipEl.className = 'pip pip--dim';
@@ -165,9 +206,9 @@
     updateBuffer(taps.length);
     bpmHeroEl.textContent = '---';
     bpmHeroEl.classList.add('is-idle');
-    exactPipEl.className = 'pip pip--dim';
-    exactStatEl.textContent = '---.-';
-    exactStatEl.classList.add('is-idle');
+    msPipEl.className = 'pip pip--dim';
+    msStatEl.textContent = '---';
+    msStatEl.classList.add('is-idle');
     accValEl.className = 'stat-val is-idle';
     accValEl.textContent = '±--';
     accPipEl.className = 'pip pip--dim';
@@ -177,7 +218,7 @@
     renderSelector();
   }
 
-  function renderLive(bpm, count, acc) {
+  function renderLive(bpm, intervalMs, count, acc) {
     document.body.dataset.mode = 'live';
     isLocked = true;
     statusLbl.textContent = 'LIVE';
@@ -186,9 +227,9 @@
     updateBuffer(taps.length);
     bpmHeroEl.textContent = String(Math.round(bpm));
     bpmHeroEl.classList.remove('is-idle');
-    exactPipEl.className = 'pip';
-    exactStatEl.textContent = bpm.toFixed(1);
-    exactStatEl.classList.remove('is-idle');
+    msPipEl.className = 'pip';
+    msStatEl.textContent = String(Math.round(intervalMs));
+    msStatEl.classList.remove('is-idle');
     tapsPipEl.className = 'pip pip--red';
     tapsStatEl.textContent = pad2(count);
     tapsStatEl.classList.remove('is-idle');
@@ -249,7 +290,7 @@
     lastWrapCount = 0;
     isLockFill = !wasLocked;
     const bpm = 60000 / activeIntervalMs;
-    renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
+    renderLive(bpm, activeIntervalMs, totalTaps, computeAccuracy(taps, bpm));
     renderSelector();
     startTick();
     return true;
@@ -269,7 +310,7 @@
           anchorPerf = performance.now();
           lastWrapCount = 0;
           const bpm = 60000 / activeIntervalMs;
-          renderLive(bpm, totalTaps, computeAccuracy(taps, bpm));
+          renderLive(bpm, activeIntervalMs, totalTaps, computeAccuracy(taps, bpm));
           renderSelector();
           startTick();
           return;
@@ -322,17 +363,39 @@
     }
   });
 
+  resetBtn.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (document.body.dataset.mode !== 'idle') {
+      triggerPunch(resetBtn, 'is-punching', 82);
+    }
+  });
+
   resetBtn.addEventListener('click', (e) => {
+    if (e.detail === 0 && document.body.dataset.mode !== 'idle') {
+      triggerPunch(resetBtn, 'is-key-punch', 106);
+    }
     resetAll();
     if (e.pointerType !== 'mouse' && e.detail !== 0) {
       triggerHaptic(HAPTIC_MS);
     }
   });
 
+  beatKeysEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const btn = e.target.closest('.beat-btn');
+    if (btn && !btn.classList.contains('is-selected')) {
+      triggerPunch(btn, 'is-punching', 82);
+    }
+  });
+
   beatKeysEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-n]');
     if (!btn) return;
-    updateCycleLength(Number(btn.dataset.n));
+    const nextLen = Number(btn.dataset.n);
+    if (e.detail === 0 && nextLen !== cycleLen) {
+      triggerPunch(btn, 'is-key-punch', 106);
+    }
+    updateCycleLength(nextLen);
     if (e.pointerType !== 'mouse' && e.detail !== 0) {
       triggerHaptic(HAPTIC_MS);
     }
@@ -347,9 +410,16 @@
       e.preventDefault();
       recordTap();
     } else if (e.key === 'Escape') {
+      if (document.body.dataset.mode !== 'idle') {
+        triggerPunch(resetBtn, 'is-key-punch', 106);
+      }
       resetAll();
     } else if (e.key >= '1' && e.key <= '8') {
-      updateCycleLength(Number(e.key));
+      const nextLen = Number(e.key);
+      if (nextLen !== cycleLen) {
+        triggerPunch(beatBtns[nextLen - 1], 'is-key-punch', 106);
+      }
+      updateCycleLength(nextLen);
     }
   });
 
