@@ -10,16 +10,22 @@
   const MAX_TAPS = 16;
   const MIN_TAP_GAP_MS = 30;
   const PULSE_MS = 120;
-  const HAPTIC_MS = 1;
+  const HAPTIC_MS = 5;
+  const BEAT_HAPTIC_MS = 1;
+  const BEAT_ONE_HAPTIC_MS = 5;
   const THEME_KEY = 'bpm-theme';
+  const VIBE_KEY = 'bpm-beat-vibe';
   const HW_KEY_RE = /^(Key|Digit|Space|Escape|Enter|Tab|Backspace|Arrow|Shift|Control|Alt|Meta|Numpad)/;
 
   const statusLbl = document.getElementById('status-lbl');
   const stripHintEl = document.getElementById('strip-hint');
   const bufReadoutEl = document.getElementById('buf-readout');
   const bufCountEl = document.getElementById('buf-count');
+  const vibeBtn = document.getElementById('vibe-btn');
   const themeBtn = document.getElementById('theme-btn');
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  const hasVibrateApi = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  const coarseQuery = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
   const lightQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
   const bpmHeroEl = document.getElementById('bpm-hero');
   const msPipEl = document.getElementById('ms-pip');
@@ -67,6 +73,8 @@
   let beatOneLit = false;
   let beatOneTimer = null;
   let tapHapticPending = false;
+  let beatVibeEnabled = false;
+  let lastBeatHapticUntil = 0;
   const punchTimers = new WeakMap();
 
   function clearPunch(el) {
@@ -170,7 +178,7 @@
   }
 
   function triggerHaptic(pattern) {
-    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+    if (!hasVibrateApi) {
       return false;
     }
     try {
@@ -178,6 +186,46 @@
     } catch {
       return false;
     }
+  }
+
+  function supportsBeatVibe() {
+    return hasVibrateApi && Boolean(coarseQuery && coarseQuery.matches);
+  }
+
+  function readBeatVibePref() {
+    try {
+      return localStorage.getItem(VIBE_KEY) === 'on';
+    } catch {
+      return false;
+    }
+  }
+
+  function stopBeatHaptic() {
+    if (performance.now() < lastBeatHapticUntil) {
+      triggerHaptic(0);
+      lastBeatHapticUntil = 0;
+    }
+  }
+
+  function triggerTapHaptic() {
+    if (performance.now() < lastBeatHapticUntil) {
+      return true;
+    }
+    return triggerHaptic(HAPTIC_MS);
+  }
+
+  function triggerBeatHaptic(isDownbeat) {
+    if (!beatVibeEnabled || !supportsBeatVibe() || document.hidden || activeIntervalMs === null) {
+      return false;
+    }
+    const maxMs = Math.max(1, Math.floor(activeIntervalMs * 0.25));
+    const baseMs = isDownbeat ? BEAT_ONE_HAPTIC_MS : BEAT_HAPTIC_MS;
+    const ms = Math.min(baseMs, maxMs);
+    const ok = triggerHaptic(ms);
+    if (ok) {
+      lastBeatHapticUntil = performance.now() + ms;
+    }
+    return ok;
   }
 
   function triggerPulse() {
@@ -233,6 +281,7 @@
   function renderIdle() {
     stopTick();
     clearBeatOnePulse();
+    stopBeatHaptic();
     document.body.dataset.mode = 'idle';
     isLocked = false;
     isLockFill = false;
@@ -259,6 +308,7 @@
   function renderArmed(count, req) {
     stopTick();
     clearBeatOnePulse();
+    stopBeatHaptic();
     document.body.dataset.mode = 'armed';
     isLocked = false;
     isLockFill = false;
@@ -428,11 +478,18 @@
     const wrapCount = Math.floor(elapsed / activeIntervalMs);
 
     if (wrapCount > lastWrapCount) {
+      const missed = wrapCount - lastWrapCount;
       lastWrapCount = wrapCount;
       isLockFill = false;
       beatIdx = (anchorBeatIdx + wrapCount) % cycleLen;
       if (cycleLen === 1) triggerBeatOnePulse();
       renderSelector();
+      if (missed === 1 && !document.hidden) {
+        const phaseLateMs = elapsed - wrapCount * activeIntervalMs;
+        if (phaseLateMs < Math.min(120, activeIntervalMs * 0.45)) {
+          triggerBeatHaptic(cycleLen > 1 && beatIdx === 0);
+        }
+      }
     }
     rafId = requestAnimationFrame(tick);
   }
@@ -441,7 +498,7 @@
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (!recordTap(getEventTime(e))) return;
     if (e.pointerType !== 'mouse') {
-      tapHapticPending = !triggerHaptic(HAPTIC_MS);
+      tapHapticPending = !triggerTapHaptic();
     }
   });
 
@@ -462,7 +519,7 @@
     }
     if (tapHapticPending) {
       tapHapticPending = false;
-      triggerHaptic(HAPTIC_MS);
+      triggerTapHaptic();
     }
   });
 
@@ -593,10 +650,68 @@
     });
   }
 
+  function syncVibeUi() {
+    if (!vibeBtn) return;
+    const supported = supportsBeatVibe();
+    vibeBtn.hidden = !supported;
+    vibeBtn.classList.toggle('is-on', beatVibeEnabled);
+    vibeBtn.setAttribute('aria-pressed', String(beatVibeEnabled));
+    const label = beatVibeEnabled
+      ? 'Beat vibration: On — click to disable'
+      : 'Beat vibration: Off — click to enable';
+    const title = beatVibeEnabled ? 'Beat vibration: On' : 'Beat vibration: Off';
+    vibeBtn.setAttribute('aria-label', label);
+    vibeBtn.setAttribute('title', title);
+  }
+
+  function setBeatVibeEnabled(enabled) {
+    beatVibeEnabled = enabled;
+    try {
+      if (enabled) {
+        localStorage.setItem(VIBE_KEY, 'on');
+      } else {
+        localStorage.removeItem(VIBE_KEY);
+      }
+    } catch {}
+    syncVibeUi();
+  }
+
+  if (vibeBtn) {
+    vibeBtn.addEventListener('click', (e) => {
+      const next = !beatVibeEnabled;
+      setBeatVibeEnabled(next);
+      if (e.detail !== 0) {
+        vibeBtn.blur();
+      }
+      if (next) {
+        triggerHaptic(BEAT_HAPTIC_MS);
+      } else {
+        lastBeatHapticUntil = 0;
+        if (e.pointerType !== 'mouse' && e.detail !== 0) {
+          triggerHaptic(HAPTIC_MS);
+        } else {
+          triggerHaptic(0);
+        }
+      }
+    });
+  }
+
+  if (coarseQuery && typeof coarseQuery.addEventListener === 'function') {
+    coarseQuery.addEventListener('change', syncVibeUi);
+  }
+
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopBeatHaptic();
+    });
+  }
+
   if (lightQuery && typeof lightQuery.addEventListener === 'function') {
     lightQuery.addEventListener('change', syncThemeUi);
   }
 
+  beatVibeEnabled = hasVibrateApi && readBeatVibePref();
+  syncVibeUi();
   syncThemeUi();
   renderIdle();
 })();

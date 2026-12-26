@@ -390,12 +390,19 @@ button:focus-visible {
   font-size: 0.54rem;
 }
 
-.theme-toggle {
-  appearance: none;
+.corner-tools {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
   z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.corner-btn {
+  appearance: none;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -414,22 +421,42 @@ button:focus-visible {
   transition: opacity 140ms ease, background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
+.corner-btn[hidden] {
+  display: none;
+}
+
 @media (hover: hover) {
-  .theme-toggle:hover {
+  .corner-btn:hover {
     opacity: 1;
     background: var(--toggle-hover-bg);
     color: var(--toggle-hover-color);
   }
 }
 
-.theme-toggle:focus-visible {
+.corner-btn:focus-visible {
   opacity: 1;
   background: var(--toggle-hover-bg);
   color: var(--toggle-hover-color);
 }
 
-.theme-toggle:active {
+.corner-btn:active {
   transform: translateY(1px);
+}
+
+.vibe-ico {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+.vibe-toggle.is-on {
+  opacity: 0.92;
+  color: var(--n-blue);
+  border-color: var(--n-blue);
+}
+
+.vibe-toggle.is-on .vibe-ico-slash {
+  display: none;
 }
 
 .theme-ico {
@@ -445,19 +472,28 @@ button:focus-visible {
 }
 
 @media (any-hover: none) and (pointer: coarse), (max-width: 600px) {
-  .theme-toggle {
+  .corner-tools {
+    gap: 10px;
+  }
+
+  .corner-btn {
     width: 36px;
     height: 36px;
     opacity: 0.62;
   }
 
-  .theme-toggle::after {
-    content: "";
-    position: absolute;
-    inset: -6px;
+  .vibe-toggle.is-on {
+    opacity: 1;
   }
 
-  .theme-ico {
+  .corner-btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  .theme-ico,
+  .vibe-ico {
     width: 15px;
     height: 15px;
   }
@@ -983,7 +1019,7 @@ body[data-mode="idle"] .hw-rst::before,
 @media (prefers-reduced-motion: reduce) {
   .hw-btn,
   .beat-btn,
-  .theme-toggle {
+  .corner-btn {
     transition: none;
     animation: none;
   }
