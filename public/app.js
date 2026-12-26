@@ -4,6 +4,9 @@
   'use strict';
 
   const RESET_TIMEOUT_MS = 2500;
+  const ADAPTIVE_RESET_MULT = 1.85;
+  const ADAPTIVE_RESET_MIN_MS = 500;
+  const OUTLIER_SHORT_MULT = 0.45;
   const MAX_TAPS = 16;
   const MIN_TAP_GAP_MS = 30;
   const PULSE_MS = 120;
@@ -57,9 +60,12 @@
   let isLockFill = false;
   let activeIntervalMs = null;
   let anchorPerf = null;
+  let anchorBeatIdx = 0;
   let lastWrapCount = 0;
   let rafId = null;
   let pulseTimer = null;
+  let beatOneLit = false;
+  let beatOneTimer = null;
   let tapHapticPending = false;
   const punchTimers = new WeakMap();
 
@@ -98,16 +104,26 @@
     return cycleLen >= 2 ? cycleLen : 2;
   }
 
+  function getEventTime(e) {
+    const now = performance.now();
+    const ts = e && typeof e.timeStamp === 'number' ? e.timeStamp : NaN;
+    return Number.isFinite(ts) && ts > 0 && Math.abs(now - ts) < 1000 ? ts : now;
+  }
+
   function renderSelector() {
     const isLiveBeat = isLocked && activeIntervalMs !== null;
-    const fillCount = isLockFill
+    const fillCount = isLockFill && cycleLen > 1
       ? cycleLen
       : (!isLocked && taps.length > 0 ? Math.min(taps.length, cycleLen) : 0);
 
     beatBtns.forEach((btn, idx) => {
       const n = idx + 1;
       const inRange = n <= cycleLen;
-      const isLit = inRange && (fillCount > 0 ? n <= fillCount : (isLiveBeat && idx === beatIdx));
+      const isLit = inRange && (
+        fillCount > 0
+          ? n <= fillCount
+          : (isLiveBeat && idx === beatIdx && (cycleLen > 1 || beatOneLit))
+      );
       btn.classList.toggle('is-selected', n === cycleLen);
       btn.setAttribute('aria-pressed', String(n === cycleLen));
 
@@ -119,16 +135,38 @@
     });
   }
 
-  function computeAccuracy(tapArr, bpm) {
-    if (tapArr.length < 3) return { pct: 100, errBpm: 0, hasSpread: false };
-    const intervals = [];
-    for (let i = 1; i < tapArr.length; i++) {
-      intervals.push(tapArr[i] - tapArr[i - 1]);
+  function fitTempo(tapArr) {
+    const n = tapArr.length;
+    if (n < 2) return null;
+    const t0 = tapArr[0];
+    const kBar = (n - 1) / 2;
+    const sKK = (n * (n * n - 1)) / 12;
+    let ySum = 0;
+    for (let k = 0; k < n; k++) ySum += tapArr[k] - t0;
+    const yBar = ySum / n;
+
+    let sKY = 0;
+    for (let k = 0; k < n; k++) {
+      sKY += (k - kBar) * (tapArr[k] - t0 - yBar);
     }
-    const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-    const meanDev = intervals.reduce((s, iv) => s + Math.abs(iv - avg) / avg, 0) / intervals.length;
-    const pct = Math.round(Math.max(0, Math.min(100, (1 - meanDev * 2.5) * 100)));
-    return { pct, errBpm: bpm * meanDev, hasSpread: true };
+    const intervalMs = sKY / sKK;
+    if (!(intervalMs > 0)) return null;
+
+    const anchorPerf = t0 + yBar + intervalMs * kBar;
+    const bpm = 60000 / intervalMs;
+
+    if (n < 3) {
+      return { intervalMs, bpm, anchorPerf, acc: { errBpm: 0, hasSpread: false } };
+    }
+
+    let sse = 0;
+    for (let k = 0; k < n; k++) {
+      const resid = (tapArr[k] - t0) - (yBar + intervalMs * (k - kBar));
+      sse += resid * resid;
+    }
+    const seInterval = Math.sqrt(sse / ((n - 2) * sKK));
+    const errBpm = bpm * (seInterval / intervalMs);
+    return { intervalMs, bpm, anchorPerf, acc: { errBpm, hasSpread: true } };
   }
 
   function triggerHaptic(pattern) {
@@ -158,6 +196,27 @@
     bufReadoutEl.classList.toggle('is-full', len >= MAX_TAPS);
   }
 
+  function clearBeatOnePulse() {
+    if (beatOneTimer !== null) {
+      clearTimeout(beatOneTimer);
+      beatOneTimer = null;
+    }
+    beatOneLit = false;
+  }
+
+  function triggerBeatOnePulse() {
+    if (beatOneTimer !== null) clearTimeout(beatOneTimer);
+    beatOneLit = true;
+    const duration = activeIntervalMs !== null
+      ? Math.min(PULSE_MS, Math.max(25, Math.round(activeIntervalMs * 0.45)))
+      : PULSE_MS;
+    beatOneTimer = setTimeout(() => {
+      beatOneTimer = null;
+      beatOneLit = false;
+      if (cycleLen === 1 && isLocked) renderSelector();
+    }, duration);
+  }
+
   function stopTick() {
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
@@ -173,6 +232,7 @@
 
   function renderIdle() {
     stopTick();
+    clearBeatOnePulse();
     document.body.dataset.mode = 'idle';
     isLocked = false;
     isLockFill = false;
@@ -198,6 +258,7 @@
 
   function renderArmed(count, req) {
     stopTick();
+    clearBeatOnePulse();
     document.body.dataset.mode = 'armed';
     isLocked = false;
     isLockFill = false;
@@ -244,8 +305,8 @@
       accValEl.textContent = '±--';
       accPipEl.classList.add('pip--dim');
     } else {
-      const tone = acc.pct >= 90 ? 'acc-ok' : acc.pct >= 75 ? 'acc-warn' : 'acc-off';
-      const pipCls = acc.pct >= 90 ? '' : acc.pct >= 75 ? 'pip--amb' : 'pip--red';
+      const tone = acc.errBpm <= 1.0 ? 'acc-ok' : acc.errBpm <= 3.0 ? 'acc-warn' : 'acc-off';
+      const pipCls = acc.errBpm <= 1.0 ? '' : acc.errBpm <= 3.0 ? 'pip--amb' : 'pip--red';
       if (pipCls) accPipEl.classList.add(pipCls);
       accValEl.classList.add(tone);
       accValEl.textContent = `±${acc.errBpm.toFixed(1)}`;
@@ -256,20 +317,27 @@
     taps = [];
     totalTaps = 0;
     beatIdx = 0;
+    anchorBeatIdx = 0;
     lastWrapCount = 0;
     renderIdle();
   }
 
   function recordTap(now = performance.now()) {
-    if (taps.length > 0 && now - taps[taps.length - 1] < MIN_TAP_GAP_MS) {
+    const gap = taps.length > 0 ? now - taps[taps.length - 1] : 0;
+    if (taps.length > 0 && gap < MIN_TAP_GAP_MS) {
       return false;
     }
 
-    const isResetPause = taps.length > 0 && now - taps[taps.length - 1] > RESET_TIMEOUT_MS;
+    const resetGapMs = isLocked && activeIntervalMs !== null
+      ? Math.min(RESET_TIMEOUT_MS, Math.max(ADAPTIVE_RESET_MIN_MS, activeIntervalMs * ADAPTIVE_RESET_MULT))
+      : RESET_TIMEOUT_MS;
+    const isOutlierReset = isLocked && activeIntervalMs !== null && gap < activeIntervalMs * OUTLIER_SHORT_MULT;
+    const isResetPause = taps.length > 0 && (gap > resetGapMs || isOutlierReset);
     if (isResetPause) {
       taps = [now];
       totalTaps = 1;
       beatIdx = 0;
+      anchorBeatIdx = 0;
       isLockFill = false;
     } else {
       taps.push(now);
@@ -286,14 +354,20 @@
     }
 
     const wasLocked = isLocked;
-    beatIdx = (totalTaps - 1) % cycleLen;
-    activeIntervalMs = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-    if (!(activeIntervalMs > 0)) return true;
-    anchorPerf = now;
+    const fit = fitTempo(taps);
+    if (!fit) return true;
+    activeIntervalMs = fit.intervalMs;
+    anchorPerf = fit.anchorPerf;
+    anchorBeatIdx = (totalTaps - 1) % cycleLen;
+    beatIdx = anchorBeatIdx;
     lastWrapCount = 0;
     isLockFill = !wasLocked;
-    const bpm = 60000 / activeIntervalMs;
-    renderLive(bpm, activeIntervalMs, totalTaps, computeAccuracy(taps, bpm));
+    renderLive(fit.bpm, fit.intervalMs, totalTaps, fit.acc);
+    if (cycleLen === 1) {
+      triggerBeatOnePulse();
+    } else {
+      clearBeatOnePulse();
+    }
     renderSelector();
     startTick();
     return true;
@@ -302,18 +376,39 @@
   function updateCycleLength(nextLen) {
     cycleLen = nextLen;
     beatIdx = beatIdx % cycleLen;
-    if (!isLocked && taps.length > 0) {
+    if (isLocked) {
+      isLockFill = false;
+      anchorBeatIdx = ((beatIdx - lastWrapCount) % cycleLen + cycleLen) % cycleLen;
+      if (cycleLen === 1) {
+        triggerBeatOnePulse();
+      } else {
+        clearBeatOnePulse();
+      }
+      renderSelector();
+      return;
+    }
+    if (taps.length > 0) {
+      const now = performance.now();
+      if (now - taps[taps.length - 1] > RESET_TIMEOUT_MS) {
+        resetAll();
+        return;
+      }
       const req = getRequiredTaps();
       if (totalTaps >= req && taps.length >= 2) {
-        const nextInterval = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-        if (nextInterval > 0) {
-          beatIdx = cycleLen - 1;
-          isLockFill = true;
-          activeIntervalMs = nextInterval;
-          anchorPerf = performance.now();
-          lastWrapCount = 0;
-          const bpm = 60000 / activeIntervalMs;
-          renderLive(bpm, activeIntervalMs, totalTaps, computeAccuracy(taps, bpm));
+        const fit = fitTempo(taps);
+        if (fit) {
+          activeIntervalMs = fit.intervalMs;
+          anchorPerf = fit.anchorPerf;
+          anchorBeatIdx = (totalTaps - 1) % cycleLen;
+          lastWrapCount = Math.max(0, Math.floor((now - anchorPerf) / activeIntervalMs));
+          beatIdx = (anchorBeatIdx + lastWrapCount) % cycleLen;
+          isLockFill = lastWrapCount === 0;
+          renderLive(fit.bpm, fit.intervalMs, totalTaps, fit.acc);
+          if (cycleLen === 1) {
+            triggerBeatOnePulse();
+          } else {
+            clearBeatOnePulse();
+          }
           renderSelector();
           startTick();
           return;
@@ -322,8 +417,6 @@
         renderArmed(totalTaps, req);
         return;
       }
-    } else if (isLocked) {
-      isLockFill = false;
     }
     renderSelector();
   }
@@ -337,7 +430,8 @@
     if (wrapCount > lastWrapCount) {
       lastWrapCount = wrapCount;
       isLockFill = false;
-      beatIdx = (beatIdx + 1) % cycleLen;
+      beatIdx = (anchorBeatIdx + wrapCount) % cycleLen;
+      if (cycleLen === 1) triggerBeatOnePulse();
       renderSelector();
     }
     rafId = requestAnimationFrame(tick);
@@ -345,7 +439,7 @@
 
   tapBtn.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (!recordTap()) return;
+    if (!recordTap(getEventTime(e))) return;
     if (e.pointerType !== 'mouse') {
       tapHapticPending = !triggerHaptic(HAPTIC_MS);
     }
@@ -355,9 +449,15 @@
     tapHapticPending = false;
   });
 
+  tapBtn.addEventListener('keydown', (e) => {
+    if (e.repeat && e.key === 'Enter') {
+      e.preventDefault();
+    }
+  });
+
   tapBtn.addEventListener('click', (e) => {
     if (e.detail === 0) {
-      recordTap();
+      recordTap(getEventTime(e));
       return;
     }
     if (tapHapticPending) {
@@ -408,11 +508,14 @@
     if (!e.isComposing && HW_KEY_RE.test(e.code)) {
       document.body.classList.add('has-keyboard');
     }
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.code === 'Space') {
       e.preventDefault();
-      recordTap();
-    } else if (e.key === 'Escape') {
+      if (!e.repeat) recordTap(getEventTime(e));
+      return;
+    }
+    if (e.repeat) return;
+    if (e.key === 'Escape') {
       if (document.body.dataset.mode !== 'idle') {
         triggerPunch(resetBtn, 'is-key-punch', 106);
       }
